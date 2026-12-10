@@ -1,15 +1,26 @@
 # insight-service
 
-Insights API for the retail media case study. It returns the number of unique customers per ad campaign:
+Insights API for the retailer's campaign dashboards. It gives the no. of unique customers per ad campaign:
 
 - `GET /ad/{campaignID}/impressions` - unique customers who saw the ad
 - `GET /ad/{campaignID}/clicks` - unique customers who clicked it
 - `GET /ad/{campaignID}/clickToBasket` - unique customers who added the product to cart after clicking
 
-Optional `from` / `to` query params (ISO-8601, max 90 days). Default is the last 24 hours.
+Optional `from` / `to` query params (max 90 days). Default is the last 24 hours.
 
-The architecture, data flow and cross-cutting concerns are in the design doc. This repo is the core of it:
-the event processing logic and the API that reads its output.
+This repo is the core of the design: the event processing logic and the API that reads its output.
+
+## Design
+
+[Architecture](docs/architecture.png) - end-to-end data flow (numbered), assumptions, capacity, cost and
+cross-cutting concerns (security, observability, multi-tenancy, scaling, resilience).
+
+![Architecture](docs/architecture.png)
+
+[Deployment](docs/deployment.png) - one regional cell in Mumbai (ap-south-1): VPC across 3 AZs, public /
+private-app / private-data subnets, managed services.
+
+![Deployment](docs/deployment.png)
 
 ## How it works
 
@@ -26,12 +37,14 @@ several hours is counted once. Counts are cached for 30 seconds.
 ```bash
 docker compose up --build -d
 docker compose exec api python seed.py
-TOKEN=$(docker compose exec api python make_token.py flipkart)
+TOKEN=$(docker compose exec -T api python make_token.py flipkart)
 
-curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/impressions    # 3
-curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/clicks         # 2, the retried click counts once
-curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/clickToBasket  # 1, only u1 clicked before adding to cart
+curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/impressions
+curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/clicks
+curl -H "Authorization: Bearer $TOKEN" localhost:8081/ad/C7/clickToBasket
 ```
+
+Expected: impressions 3, clicks 2 (the retried click counts once), clickToBasket 1 (only u1 clicked before adding to cart).
 
 ```json
 {
@@ -58,4 +71,8 @@ Also: `/health` (pings Redis) and `/metrics` (Prometheus). Every request is logg
 - Flink running the processor logic with RocksDB state and checkpoints; here `EventProcessor` is called directly.
   In production it sits inside the Kafka/Flink consumer, and offsets are committed only after `handle()` returns.
   The dedup marker is written after the writes and the writes are idempotent, so a replay can't lose or double count.
-- ClickHouse for ranges older than 48 hours, and Snowflake + nightly Spark as the source of truth
+- Query router: ranges inside the last 24 hours go to Redis, up to 90 days to ClickHouse, and anything older
+  (reports and exports, not this API) to Snowflake. In production Redis keeps its keys for 48 hours, not 24, as a
+  buffer: a "last 24h" query rounds down to the hour, late events still land in older buckets, and ClickHouse
+  needs time to catch up. Here, with no ClickHouse, Redis keeps keys for 90 days and serves every range.
+- Snowflake + nightly Spark as the source of truth; it overwrites ClickHouse and sets `isFinal`
