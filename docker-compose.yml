@@ -1,0 +1,12 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: .
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-dev-secret-0123456789abcdef
+    ports: ["8081:8081"]
+    depends_on: [redis]
