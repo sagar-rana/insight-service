@@ -17,7 +17,7 @@ class Settings:
     attribution_window_seconds: int = 7 * 24 * 3600
     counter_ttl_seconds: int = 90 * 24 * 3600
 
-    jwt_secret: str = field(default_factory=lambda: _env("JWT_SECRET", "dev-only-secret-change-me-0123456789"))
+    jwt_secret: str = field(default_factory=lambda: _env("JWT_SECRET", ""))
     jwt_algorithm: str = "HS256"
     cache_ttl_seconds: int = field(default_factory=lambda: int(_env("CACHE_TTL_SECONDS", "30")))
     max_query_days: int = 90

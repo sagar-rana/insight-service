@@ -35,6 +35,8 @@ def _parse_ts(name: str) -> datetime | None:
 
 def create_app(settings: Settings | None = None, tenants: TenantRegistry | None = None, redis: Redis | None = None) -> Flask:
     settings = settings or Settings()
+    if not settings.jwt_secret:
+        raise RuntimeError("JWT_SECRET is not set")    
     if redis is None:
         redis = Redis.from_url(settings.redis_url)
     service = InsightsService(
