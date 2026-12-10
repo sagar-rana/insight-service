@@ -1,0 +1,6 @@
+{
+  "tenants": {
+    "flipkart": { "campaigns": ["C7", "C9"] },
+    "snitch": { "campaigns": ["S1"] }
+  }
+}
